@@ -1,5 +1,13 @@
--- Candy Farm + Player ESP UI (Prism)
--- Insert abre/fecha | Arraste o cabeçalho para mover | E alterna o farm | F8 encerra
+-- Prism UI: Presentes de Natal (evento) + Player ESP + Fly
+-- Insert abre/fecha | Arraste o cabecalho para mover | E = autofarm presentes | G = fly | F8 encerra
+--
+-- Presentes do evento (Natal):
+--   - Workspace.PresentDrops: Model com tag "ChristmasPresent", mesh "Present",
+--     ProximityPrompt e particles de brilho (Gleaming Star / Diamond).
+--   - Workspace.BattlepassPickups: Part "Pickup" (com TouchTransmitter) contendo
+--     o Model do presente (BlueGift/GreenGift/RedGift/YellowGift), neon e no chao.
+-- Workspace.Natal.Gifts = props de DECORACAO do mapa (sem prompt, sem tag,
+-- o server ignora o touch) -> nunca sao alvo.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,21 +17,21 @@ local Workspace = game:GetService("Workspace")
 local player = Players.LocalPlayer
 local running = true
 local uiVisible = true
-local currentPage = "Candy"
+local currentPage = "Natal"
 local uiX, uiY = 150, 110
 local uiWidth, uiHeight = 710, 505
 local sidebarWidth = 210
 local dragging = false
 local dragOffset = Vector2.new(0, 0)
 
--- Candy: lógica preservada.
-local farmEnabled = false
-local candyEspEnabled = true
-local candyKey = Enum.KeyCode.E
-local awaitingCandyKey = false
-local candies = {}
-local candyDrawings = {}
-local ignoredCandies = {}
+-- Presentes de Natal: mesmo sistema do autofarm de doce (pula + teleporta + proximo).
+local giftFarmEnabled = false
+local giftEspEnabled = true
+local giftKey = Enum.KeyCode.E
+local awaitingGiftKey = false
+local presents = {}
+local presentDrawings = {}
+local ignoredPresents = {}
 local ignoreDuration = 4
 
 -- Player ESP.
@@ -54,6 +62,7 @@ local COLORS = {
     muted = Color3.fromRGB(151, 145, 162),
     green = Color3.fromRGB(102, 255, 166),
     red = Color3.fromRGB(255, 104, 130),
+    gold = Color3.fromRGB(255, 208, 84),
 }
 
 local function addSquare(position, size, color, transparency, rounding)
@@ -90,9 +99,9 @@ local ui = {
     sideAccent = addSquare(Vector2.new(0, 0), Vector2.new(3, uiHeight), COLORS.purple, 1, 0),
     logo = addSquare(Vector2.new(0, 0), Vector2.new(36, 36), COLORS.purple, 1, 8),
     logoGlow = addSquare(Vector2.new(0, 0), Vector2.new(42, 42), Color3.fromRGB(80, 9, 100), 0.45, 10),
-    mainTab = addSquare(Vector2.new(0, 0), Vector2.new(174, 38), COLORS.rowActive, 1, 7),
     espTab = addSquare(Vector2.new(0, 0), Vector2.new(174, 38), COLORS.sidebar, 1, 7),
     flyTab = addSquare(Vector2.new(0, 0), Vector2.new(174, 38), COLORS.sidebar, 1, 7),
+    giftTab = addSquare(Vector2.new(0, 0), Vector2.new(174, 38), COLORS.rowActive, 1, 7),
     divider = addSquare(Vector2.new(0, 0), Vector2.new(160, 1), Color3.fromRGB(52, 48, 60), 1, 0),
     sectionLine = addSquare(Vector2.new(0, 0), Vector2.new(4, 17), COLORS.purple, 1, 2),
     closeBack = addSquare(Vector2.new(0, 0), Vector2.new(38, 34), COLORS.row, 1, 7),
@@ -119,14 +128,14 @@ local ui = {
     logoLetter = addText(Vector2.new(0, 0), 20, "E", Color3.fromRGB(255, 255, 255)),
     brand = addText(Vector2.new(0, 0), 17, "Prism Candy", COLORS.text),
     subtitle = addText(Vector2.new(0, 0), 10, "EVENT AUTOMATION", COLORS.muted),
-    mainNav = addText(Vector2.new(0, 0), 15, "◈  Candy", COLORS.text),
     espNav = addText(Vector2.new(0, 0), 15, "◉  Player ESP", COLORS.text),
     flyNav = addText(Vector2.new(0, 0), 15, "✦  Fly", COLORS.text),
+    giftNav = addText(Vector2.new(0, 0), 15, "❄  Natal", COLORS.text),
     keyValue = addText(Vector2.new(0, 0), 13, "", COLORS.purpleLight),
     speedValue = addText(Vector2.new(0, 0), 13, "", COLORS.purpleLight),
     footer = addText(Vector2.new(0, 0), 11, "INSERT  •  abrir/fechar", COLORS.muted),
-    title = addText(Vector2.new(0, 0), 18, "Candy", COLORS.text),
-    version = addText(Vector2.new(0, 0), 10, "PRISM UI  •  1.1", COLORS.muted),
+    title = addText(Vector2.new(0, 0), 18, "Natal", COLORS.text),
+    version = addText(Vector2.new(0, 0), 10, "PRISM UI  •  1.4", COLORS.muted),
     close = addText(Vector2.new(0, 0), 19, "×", COLORS.muted),
     section = addText(Vector2.new(0, 0), 12, "CONTROLES", COLORS.purpleLight),
     info = addText(Vector2.new(0, 0), 12, "", COLORS.muted),
@@ -158,12 +167,12 @@ local function applyLayout()
     ui.logoLetter.Position = Vector2.new(x + 49, y + 33)
     ui.brand.Position = Vector2.new(x + 89, y + 29)
     ui.subtitle.Position = Vector2.new(x + 89, y + 51)
-    ui.mainTab.Position = Vector2.new(x + 18, y + 118)
-    ui.espTab.Position = Vector2.new(x + 18, y + 164)
-    ui.flyTab.Position = Vector2.new(x + 18, y + 210)
-    ui.mainNav.Position = Vector2.new(x + 33, y + 129)
-    ui.espNav.Position = Vector2.new(x + 33, y + 175)
-    ui.flyNav.Position = Vector2.new(x + 33, y + 221)
+    ui.espTab.Position = Vector2.new(x + 18, y + 118)
+    ui.flyTab.Position = Vector2.new(x + 18, y + 164)
+    ui.giftTab.Position = Vector2.new(x + 18, y + 210)
+    ui.espNav.Position = Vector2.new(x + 33, y + 129)
+    ui.flyNav.Position = Vector2.new(x + 33, y + 175)
+    ui.giftNav.Position = Vector2.new(x + 33, y + 221)
     ui.keyButton.Position = Vector2.new(contentX + 282, y + 176)
     ui.keyValue.Position = Vector2.new(contentX + 296, y + 183)
     ui.speedValue.Position = Vector2.new(contentX + 385, y + 235)
@@ -315,29 +324,118 @@ local function updatePlayerNameLabels(camera)
     end
 end
 
-local function clearCandyDrawings()
-    for _, item in ipairs(candyDrawings) do
-        item:Remove()
+-- ====================== PRESENTES DO EVENTO (NATAL) ======================
+
+local function getPresentParts(model)
+    local prompt
+    local part
+
+    for _, descendant in ipairs(model:GetDescendants()) do
+        if descendant:IsA("ProximityPrompt") then
+            prompt = descendant
+        elseif descendant:IsA("BasePart") and not part then
+            part = descendant
+        end
     end
-    candyDrawings = {}
+
+    return part, prompt
 end
 
-local function refreshCandies()
-    clearCandyDrawings()
-    candies = {}
+local function clearPresentDrawings()
+    for _, item in ipairs(presentDrawings) do
+        item:Remove()
+    end
+    presentDrawings = {}
+end
 
-    local folder = Workspace:FindFirstChild("Candies")
-    if not folder then
-        return
+local function refreshPresents()
+    local found = {}
+    local seen = {}
+
+    -- 1) presentes soltos pelo servidor (Workspace.PresentDrops)
+    local drops = Workspace:FindFirstChild("PresentDrops")
+
+    if drops then
+        for _, child in ipairs(drops:GetChildren()) do
+            if child:IsA("Model") and not seen[child] then
+                local part, prompt = getPresentParts(child)
+
+                if part and prompt then
+                    seen[child] = true
+                    table.insert(found, { model = child, part = part, prompt = prompt })
+                end
+            end
+        end
     end
 
-    for _, child in ipairs(folder:GetChildren()) do
-        if child.Name == "Candy" and child:IsA("BasePart") then
-            local label = addText(Vector2.new(0, 0), 14, "", Color3.fromRGB(255, 168, 38))
+    -- 2) pickups de presente do evento (Workspace.BattlepassPickups)
+    local pickups = Workspace:FindFirstChild("BattlepassPickups")
+
+    if pickups then
+        for _, pickup in ipairs(pickups:GetChildren()) do
+            for _, child in ipairs(pickup:GetChildren()) do
+                if child:IsA("Model") and not seen[child] then
+                    local part, prompt = getPresentParts(child)
+                    local name = string.lower(child.Name)
+
+                    if part and (prompt or string.find(name, "gift", 1, true)) then
+                        seen[child] = true
+                        table.insert(found, { model = child, part = part, prompt = prompt })
+                    end
+                end
+            end
+        end
+    end
+
+    -- remove presentes que sumiram do mapa
+    for index = #presents, 1, -1 do
+        local entry = presents[index]
+        local alive = pcall(function()
+            return entry.model.Parent ~= nil
+        end)
+
+        if not alive or not entry.model.Parent then
+            entry.label:Remove()
+
+            for drawIndex, drawing in ipairs(presentDrawings) do
+                if drawing == entry.label then
+                    table.remove(presentDrawings, drawIndex)
+                    break
+                end
+            end
+
+            table.remove(presents, index)
+            ignoredPresents[entry.model] = nil
+        end
+    end
+
+    -- cria as labels dos presents novos
+    local known = {}
+    for _, entry in ipairs(presents) do
+        known[entry.model] = true
+    end
+
+    for _, candidate in ipairs(found) do
+        local model = candidate.model
+
+        if not known[model] then
+            local label = addText(Vector2.new(0, 0), 14, "", COLORS.gold)
             label.Center = true
             label.Visible = false
-            table.insert(candies, { part = child, label = label })
-            table.insert(candyDrawings, label)
+            table.insert(presents, {
+                model = model,
+                part = candidate.part,
+                prompt = candidate.prompt,
+                label = label,
+            })
+            table.insert(presentDrawings, label)
+        else
+            for _, entry in ipairs(presents) do
+                if entry.model == model then
+                    entry.part = candidate.part or entry.part
+                    entry.prompt = candidate.prompt or entry.prompt
+                end
+            end
         end
     end
 end
@@ -347,36 +445,38 @@ local function getRoot()
     return character and character:FindFirstChild("HumanoidRootPart")
 end
 
-local function isIgnored(part)
-    local untilTime = ignoredCandies[part]
+local function isIgnoredPresent(model)
+    local untilTime = ignoredPresents[model]
     if not untilTime then
         return false
     end
 
     if os.clock() >= untilTime then
-        ignoredCandies[part] = nil
+        ignoredPresents[model] = nil
         return false
     end
 
     return true
 end
 
-local function ignoreCandy(part)
-    ignoredCandies[part] = os.clock() + ignoreDuration
+local function ignorePresent(model)
+    ignoredPresents[model] = os.clock() + ignoreDuration
 end
 
-local function nearestCandy(root)
+local function nearestPresent(root)
     local closest
     local shortest = math.huge
 
-    for _, item in ipairs(candies) do
-        local ok, distance = pcall(function()
-            return (item.part.Position - root.Position).Magnitude
-        end)
+    for _, item in ipairs(presents) do
+        if not isIgnoredPresent(item.model) then
+            local ok, distance = pcall(function()
+                return (item.part.Position - root.Position).Magnitude
+            end)
 
-        if ok and not isIgnored(item.part) and distance < shortest then
-            shortest = distance
-            closest = item.part
+            if ok and distance < shortest then
+                shortest = distance
+                closest = item
+            end
         end
     end
 
@@ -415,40 +515,14 @@ local function updateUi()
         return
     end
 
-    ui.mainTab.Color = currentPage == "Candy" and COLORS.rowActive or COLORS.sidebar
     ui.espTab.Color = currentPage == "ESP" and COLORS.rowActive or COLORS.sidebar
     ui.flyTab.Color = currentPage == "Fly" and COLORS.rowActive or COLORS.sidebar
-    ui.mainNav.Color = currentPage == "Candy" and COLORS.purpleLight or COLORS.muted
+    ui.giftTab.Color = currentPage == "Natal" and COLORS.rowActive or COLORS.sidebar
     ui.espNav.Color = currentPage == "ESP" and COLORS.purpleLight or COLORS.muted
     ui.flyNav.Color = currentPage == "Fly" and COLORS.purpleLight or COLORS.muted
+    ui.giftNav.Color = currentPage == "Natal" and COLORS.purpleLight or COLORS.muted
 
-    if currentPage == "Candy" then
-        ui.title.Text = "Candy"
-        ui.section.Text = "CANDY EVENT"
-        ui.row1.Text = "Autofarm Candy"
-        ui.row2.Text = "Candy ESP"
-        ui.row3.Text = "Tecla do autofarm"
-        ui.row4.Text = ""
-        ui.row5.Text = ""
-        ui.info.Text = "Clique na tecla para escolher o atalho do autofarm"
-        setVisible(ui.rowBack3, true)
-        setVisible(ui.rowBack4, false)
-        setVisible(ui.rowBack5, false)
-        updateToggle(ui.track1, ui.knob1, farmEnabled, true)
-        updateToggle(ui.track2, ui.knob2, candyEspEnabled, true)
-        updateToggle(ui.track3, ui.knob3, false, false)
-        updateToggle(ui.track4, ui.knob4, false, false)
-        updateToggle(ui.track5, ui.knob5, false, false)
-        ui.keyButton.Position = Vector2.new(uiX + 235 + 282, uiY + 230)
-        ui.keyValue.Position = Vector2.new(uiX + 235 + 296, uiY + 237)
-        ui.keyValue.Text = awaitingCandyKey and "PRESSIONE UMA TECLA..." or candyKey.Name
-        setVisible(ui.keyButton, true)
-        setVisible(ui.keyValue, true)
-        setVisible(ui.speedValue, false)
-        setVisible(ui.sliderBack, false)
-        setVisible(ui.sliderFill, false)
-        setVisible(ui.sliderKnob, false)
-    elseif currentPage == "ESP" then
+    if currentPage == "ESP" then
         ui.title.Text = "Player ESP"
         ui.section.Text = "VISUALIZAÇÃO DE JOGADORES"
         ui.row1.Text = "Ativar Player ESP"
@@ -471,7 +545,7 @@ local function updateUi()
         setVisible(ui.sliderBack, false)
         setVisible(ui.sliderFill, false)
         setVisible(ui.sliderKnob, false)
-    else
+    elseif currentPage == "Fly" then
         ui.title.Text = "Fly"
         ui.section.Text = "MOVIMENTO AÉREO"
         ui.row1.Text = "Ativar Fly"
@@ -510,6 +584,33 @@ local function updateUi()
             sliderStart + fillWidth - 6,
             ui.sliderBack.Position.Y - 4
         )
+    else
+        ui.title.Text = "Natal"
+        ui.section.Text = "PRESENTES DO EVENTO"
+        ui.row1.Text = "Autofarm Presentes"
+        ui.row2.Text = "Presentes ESP"
+        ui.row3.Text = "Tecla do autofarm"
+        ui.row4.Text = ""
+        ui.row5.Text = ""
+        ui.info.Text = "Presentes do evento na area: " .. tostring(#presents)
+        setVisible(ui.rowBack3, true)
+        setVisible(ui.rowBack4, false)
+        setVisible(ui.rowBack5, false)
+        updateToggle(ui.track1, ui.knob1, giftFarmEnabled, true)
+        updateToggle(ui.track2, ui.knob2, giftEspEnabled, true)
+        updateToggle(ui.track3, ui.knob3, false, false)
+        updateToggle(ui.track4, ui.knob4, false, false)
+        updateToggle(ui.track5, ui.knob5, false, false)
+
+        ui.keyButton.Position = Vector2.new(uiX + 235 + 282, uiY + 230)
+        ui.keyValue.Position = Vector2.new(uiX + 235 + 296, uiY + 237)
+        ui.keyValue.Text = awaitingGiftKey and "PRESSIONE UMA TECLA..." or giftKey.Name
+        setVisible(ui.keyButton, true)
+        setVisible(ui.keyValue, true)
+        setVisible(ui.speedValue, false)
+        setVisible(ui.sliderBack, false)
+        setVisible(ui.sliderFill, false)
+        setVisible(ui.sliderKnob, false)
     end
 end
 
@@ -517,15 +618,15 @@ RunService:BindToRenderStep("CandyUiAndEsp", 201, function()
     local root = getRoot()
     local camera = Workspace.CurrentCamera
 
-    for _, item in ipairs(candies) do
+    for _, item in ipairs(presents) do
         local visible = false
 
         local ok = pcall(function()
             local screen, onScreen = camera:WorldToViewportPoint(item.part.Position)
-            if candyEspEnabled and onScreen then
+            if giftEspEnabled and onScreen then
                 local distance = root and math.floor((item.part.Position - root.Position).Magnitude) or 0
                 item.label.Position = Vector2.new(screen.X, screen.Y)
-                item.label.Text = "CANDY [" .. distance .. "]"
+                item.label.Text = "PRESENTE [" .. distance .. "]"
                 visible = true
             end
         end)
@@ -552,14 +653,14 @@ UserInputService.InputBegan:Connect(function(inputObject)
         return
     end
 
-    if awaitingFlyKey or awaitingCandyKey then
+    if awaitingFlyKey or awaitingGiftKey then
         if inputObject.UserInputType == Enum.UserInputType.Keyboard then
             if awaitingFlyKey then
                 flyKey = inputObject.KeyCode
                 awaitingFlyKey = false
             else
-                candyKey = inputObject.KeyCode
-                awaitingCandyKey = false
+                giftKey = inputObject.KeyCode
+                awaitingGiftKey = false
             end
         end
         return
@@ -570,8 +671,8 @@ UserInputService.InputBegan:Connect(function(inputObject)
         return
     end
 
-    if inputObject.KeyCode == candyKey then
-        farmEnabled = not farmEnabled
+    if inputObject.KeyCode == giftKey then
+        giftFarmEnabled = not giftFarmEnabled
         return
     end
 
@@ -587,30 +688,30 @@ UserInputService.InputBegan:Connect(function(inputObject)
         dragging = true
         dragOffset = Vector2.new(pos.X - uiX, pos.Y - uiY)
     elseif isInside(pos, uiX + 18, uiY + 118, 174, 38) then
-        currentPage = "Candy"
-    elseif isInside(pos, uiX + 18, uiY + 164, 174, 38) then
         currentPage = "ESP"
-    elseif isInside(pos, uiX + 18, uiY + 210, 174, 38) then
+    elseif isInside(pos, uiX + 18, uiY + 164, 174, 38) then
         currentPage = "Fly"
+    elseif isInside(pos, uiX + 18, uiY + 210, 174, 38) then
+        currentPage = "Natal"
     elseif isInside(pos, uiX + 605, uiY + 114, 78, 44) then
-        if currentPage == "Candy" then
-            farmEnabled = not farmEnabled
-        elseif currentPage == "ESP" then
+        if currentPage == "ESP" then
             playerEspEnabled = not playerEspEnabled
             updatePlayerEsp()
+        elseif currentPage == "Natal" then
+            giftFarmEnabled = not giftFarmEnabled
         else
             setFlyEnabled(not flyEnabled)
         end
     elseif isInside(pos, uiX + 605, uiY + 168, 78, 44) then
-        if currentPage == "Candy" then
-            candyEspEnabled = not candyEspEnabled
-        elseif currentPage == "ESP" then
+        if currentPage == "ESP" then
             showUsername = not showUsername
+        elseif currentPage == "Natal" then
+            giftEspEnabled = not giftEspEnabled
         else
             awaitingFlyKey = true
         end
-    elseif currentPage == "Candy" and isInside(pos, uiX + 235 + 270, uiY + 222, 180, 44) then
-        awaitingCandyKey = true
+    elseif currentPage == "Natal" and isInside(pos, uiX + 235 + 270, uiY + 222, 180, 44) then
+        awaitingGiftKey = true
     elseif currentPage == "Fly" and isInside(pos, uiX + 235 + 270, uiY + 168, 180, 44) then
         awaitingFlyKey = true
     elseif currentPage == "Fly" and isInside(pos, uiX + 235 + 190, uiY + 222, 260, 44) then
@@ -652,7 +753,7 @@ task.spawn(function()
     while running do
         task.wait(5)
 
-        if farmEnabled then
+        if giftFarmEnabled then
             local character = player.Character
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
@@ -665,30 +766,42 @@ end)
 
 task.spawn(function()
     while running do
-        refreshCandies()
-        task.wait(0.75)
+        refreshPresents()
+        task.wait(0.5)
     end
 end)
 
+-- Autofarm dos presentes do evento: mesmo sistema do autofarm de doce.
 task.spawn(function()
     while running do
-        if farmEnabled then
+        if giftFarmEnabled then
             local root = getRoot()
-            local target = root and nearestCandy(root)
+            local target = root and nearestPresent(root)
 
             if target then
                 pcall(function()
-                    root.CFrame = CFrame.new(target.Position + Vector3.new(0, 1.5, 0))
+                    root.CFrame = CFrame.new(target.part.Position + Vector3.new(0, 1.5, 0))
                 end)
+
+                -- se o presente tem ProximityPrompt, dispara
+                if target.prompt and target.prompt.Parent then
+                    pcall(function()
+                        target.prompt:InputHoldBegin()
+                    end)
+                    task.wait(0.15)
+                    pcall(function()
+                        target.prompt:InputHoldEnd()
+                    end)
+                end
 
                 task.wait(0.55)
 
                 local checked, stillExists = pcall(function()
-                    return target.Parent == Workspace:FindFirstChild("Candies")
+                    return target.model.Parent ~= nil
                 end)
 
                 if checked and stillExists then
-                    ignoreCandy(target)
+                    ignorePresent(target.model)
                 end
             else
                 task.wait(0.25)
@@ -702,7 +815,7 @@ task.spawn(function()
     pcall(function()
         player:Fly(false)
     end)
-    clearCandyDrawings()
+    clearPresentDrawings()
 
     for _, entry in ipairs(playerNameLabels) do
         entry.display:Remove()
@@ -720,6 +833,5 @@ task.spawn(function()
     end
 end)
 
-refreshCandies()
-print("[Candy] UI carregada. Clique nas teclas para definir os atalhos.")
-
+refreshPresents()
+print("[Natal] UI carregada. Aba Natal coleta os presentes do evento.")
